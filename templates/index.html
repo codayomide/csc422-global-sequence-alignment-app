@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Global Sequence Aligner — Needleman-Wunsch</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg: #0a0e1a;
+      --surface: #111827;
+      --surface2: #1a2235;
+      --border: #1e2d45;
+      --accent: #00e5ff;
+      --accent2: #ff6b6b;
+      --accent3: #69ff47;
+      --text: #e2e8f0;
+      --muted: #64748b;
+      --match-color: #69ff47;
+      --mismatch-color: #ff6b6b;
+      --gap-color: #f59e0b;
+      --path-color: rgba(0, 229, 255, 0.25);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Syne', sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Grid background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 40px 24px 80px;
+    }
+
+    header {
+      margin-bottom: 48px;
+      display: flex;
+      align-items: flex-start;
+      gap: 20px;
+    }
+
+    .dna-icon {
+      font-size: 48px;
+      line-height: 1;
+      filter: drop-shadow(0 0 12px var(--accent));
+      animation: float 4s ease-in-out infinite;
+    }
+
+    @keyframes float {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-6px); }
+    }
+
+    header .titles h1 {
+      font-size: 2.4rem;
+      font-weight: 800;
+      background: linear-gradient(135deg, var(--accent) 0%, #7c3aed 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      line-height: 1.1;
+    }
+
+    header .titles p {
+      font-family: 'Space Mono', monospace;
+      color: var(--muted);
+      font-size: 0.8rem;
+      margin-top: 6px;
+      letter-spacing: 0.08em;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      margin-bottom: 24px;
+    }
+
+    .card-title {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card-title::before {
+      content: '';
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    .inputs-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .input-group label {
+      display: block;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.72rem;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .seq-input {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: 'Space Mono', monospace;
+      font-size: 1rem;
+      padding: 12px 16px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .seq-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(0,229,255,0.1);
+    }
+
+    .params-row {
+      display: flex;
+      gap: 16px;
+      align-items: flex-end;
+      flex-wrap: wrap;
+    }
+
+    .param-group {
+      flex: 1;
+      min-width: 100px;
+    }
+
+    .param-group label {
+      display: block;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.68rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: 6px;
+    }
+
+    .param-input {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: 'Space Mono', monospace;
+      font-size: 0.9rem;
+      padding: 10px 12px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .param-input:focus {
+      border-color: var(--accent);
+    }
+
+    .run-btn {
+      background: linear-gradient(135deg, var(--accent) 0%, #0ea5e9 100%);
+      color: #0a0e1a;
+      border: none;
+      border-radius: 10px;
+      padding: 12px 32px;
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 0.95rem;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+      align-self: flex-end;
+      white-space: nowrap;
+    }
+
+    .run-btn:hover { opacity: 0.9; transform: translateY(-1px); }
+    .run-btn:active { transform: translateY(0); }
+    .run-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .error-msg {
+      background: rgba(255, 107, 107, 0.1);
+      border: 1px solid rgba(255,107,107,0.3);
+      border-radius: 8px;
+      padding: 12px 16px;
+      color: var(--accent2);
+      font-family: 'Space Mono', monospace;
+      font-size: 0.8rem;
+      display: none;
+      margin-top: 16px;
+    }
+
+    /* Results */
+    #results { display: none; }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 12px;
+      margin-bottom: 4px;
+    }
+
+    .stat-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      text-align: center;
+    }
+
+    .stat-box .val {
+      font-family: 'Space Mono', monospace;
+      font-size: 1.6rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    .stat-box .lbl {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    .stat-box.score .val { color: var(--accent); text-shadow: 0 0 12px var(--accent); }
+    .stat-box.matches .val { color: var(--match-color); }
+    .stat-box.mismatches .val { color: var(--mismatch-color); }
+    .stat-box.gaps .val { color: var(--gap-color); }
+    .stat-box.identity .val { color: #a78bfa; }
+
+    /* Alignment display */
+    .alignment-display {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px 24px;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.88rem;
+      overflow-x: auto;
+    }
+
+    .aln-row {
+      display: flex;
+      gap: 12px;
+      line-height: 1.8;
+      align-items: center;
+    }
+
+    .aln-label {
+      color: var(--muted);
+      font-size: 0.7rem;
+      min-width: 36px;
+      text-align: right;
+    }
+
+    .aln-seq { letter-spacing: 0.1em; white-space: pre; }
+
+    .aln-seq span { display: inline-block; }
+    .aln-seq .m { color: var(--match-color); }
+    .aln-seq .x { color: var(--mismatch-color); }
+    .aln-seq .g { color: var(--gap-color); }
+    .aln-seq .pipe { color: var(--match-color); }
+    .aln-seq .dot { color: var(--mismatch-color); }
+    .aln-seq .sp { color: transparent; }
+
+    /* Matrix */
+    .matrix-wrapper {
+      overflow: auto;
+      max-height: 480px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+
+    table.score-matrix {
+      border-collapse: collapse;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.75rem;
+    }
+
+    table.score-matrix th,
+    table.score-matrix td {
+      width: 38px;
+      height: 38px;
+      text-align: center;
+      border: 1px solid var(--border);
+      position: relative;
+      transition: background 0.2s;
+    }
+
+    table.score-matrix th {
+      background: var(--surface2);
+      color: var(--accent);
+      font-weight: 700;
+      position: sticky;
+      top: 0;
+      z-index: 2;
+    }
+
+    table.score-matrix th:first-child {
+      left: 0;
+      z-index: 3;
+    }
+
+    table.score-matrix td:first-child {
+      background: var(--surface2);
+      color: var(--accent);
+      font-weight: 700;
+      position: sticky;
+      left: 0;
+      z-index: 1;
+    }
+
+    table.score-matrix td.on-path {
+      background: var(--path-color);
+    }
+
+    table.score-matrix td.on-path::after {
+      content: '';
+      position: absolute;
+      inset: 1px;
+      border: 1px solid rgba(0,229,255,0.5);
+      border-radius: 2px;
+      pointer-events: none;
+    }
+
+    /* Loading */
+    .loader {
+      display: none;
+      text-align: center;
+      padding: 24px;
+    }
+
+    .loader-dots {
+      display: inline-flex;
+      gap: 6px;
+    }
+
+    .loader-dots span {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: bounce 0.8s infinite alternate;
+    }
+
+    .loader-dots span:nth-child(2) { animation-delay: 0.2s; }
+    .loader-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+    @keyframes bounce {
+      from { opacity: 0.3; transform: translateY(0); }
+      to { opacity: 1; transform: translateY(-6px); }
+    }
+
+    .legend {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+
+    @media (max-width: 600px) {
+      .inputs-grid { grid-template-columns: 1fr; }
+      header .titles h1 { font-size: 1.7rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="dna-icon">🧬</div>
+      <div class="titles">
+        <h1>Global Sequence Aligner</h1>
+        <p>// NEEDLEMAN–WUNSCH ALGORITHM · DYNAMIC PROGRAMMING</p>
+      </div>
+    </header>
+
+    <!-- Input Card -->
+    <div class="card">
+      <div class="card-title">Input Sequences</div>
+      <div class="inputs-grid">
+        <div class="input-group">
+          <label>Sequence A</label>
+          <input class="seq-input" id="seq1" type="text" placeholder="e.g. GCATGCU" maxlength="50" />
+        </div>
+        <div class="input-group">
+          <label>Sequence B</label>
+          <input class="seq-input" id="seq2" type="text" placeholder="e.g. GATTACA" maxlength="50" />
+        </div>
+      </div>
+
+      <div class="params-row">
+        <div class="param-group">
+          <label>Match Score</label>
+          <input class="param-input" id="match" type="number" value="1"/>
+        </div>
+        <div class="param-group">
+          <label>Mismatch Penalty</label>
+          <input class="param-input" id="mismatch" type="number" value="-1"/>
+        </div>
+        <div class="param-group">
+          <label>Gap Penalty</label>
+          <input class="param-input" id="gap" type="number" value="-2"/>
+        </div>
+        <button class="run-btn" id="runBtn" onclick="runAlignment()">▶ Align</button>
+      </div>
+      <div class="error-msg" id="errorMsg"></div>
+    </div>
+
+    <!-- Loader -->
+    <div class="loader" id="loader">
+      <div class="loader-dots"><span></span><span></span><span></span></div>
+    </div>
+
+    <!-- Results -->
+    <div id="results">
+
+      <!-- Stats -->
+      <div class="card">
+        <div class="card-title">Alignment Summary</div>
+        <div class="stats-grid">
+          <div class="stat-box score">
+            <div class="val" id="statScore">—</div>
+            <div class="lbl">Optimal Score</div>
+          </div>
+          <div class="stat-box identity">
+            <div class="val" id="statIdentity">—</div>
+            <div class="lbl">Identity %</div>
+          </div>
+          <div class="stat-box matches">
+            <div class="val" id="statMatches">—</div>
+            <div class="lbl">Matches</div>
+          </div>
+          <div class="stat-box mismatches">
+            <div class="val" id="statMismatches">—</div>
+            <div class="lbl">Mismatches</div>
+          </div>
+          <div class="stat-box gaps">
+            <div class="val" id="statGaps">—</div>
+            <div class="lbl">Gaps</div>
+          </div>
+          <div class="stat-box">
+            <div class="val" id="statLen" style="color:var(--text)">—</div>
+            <div class="lbl">Align Length</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Alignment visualization -->
+      <div class="card">
+        <div class="card-title">Pairwise Alignment</div>
+        <div class="alignment-display" id="alnDisplay"></div>
+        <div class="legend">
+          <div class="legend-item"><div class="legend-dot" style="background:var(--match-color)"></div> Match</div>
+          <div class="legend-item"><div class="legend-dot" style="background:var(--mismatch-color)"></div> Mismatch</div>
+          <div class="legend-item"><div class="legend-dot" style="background:var(--gap-color)"></div> Gap</div>
+        </div>
+      </div>
+
+      <!-- Scoring Matrix -->
+      <div class="card">
+        <div class="card-title">Scoring Matrix · Optimal Path Highlighted</div>
+        <div class="matrix-wrapper">
+          <table class="score-matrix" id="matrixTable"></table>
+        </div>
+      </div>
+
+    </div><!-- /results -->
+  </div>
+
+  <script>
+    async function runAlignment() {
+      const seq1 = document.getElementById('seq1').value.trim();
+      const seq2 = document.getElementById('seq2').value.trim();
+      const match = document.getElementById('match').value;
+      const mismatch = document.getElementById('mismatch').value;
+      const gap = document.getElementById('gap').value;
+
+      const errEl = document.getElementById('errorMsg');
+      errEl.style.display = 'none';
+
+      if (!seq1 || !seq2) {
+        errEl.textContent = '⚠ Please enter both sequences.';
+        errEl.style.display = 'block';
+        return;
+      }
+
+      document.getElementById('loader').style.display = 'block';
+      document.getElementById('results').style.display = 'none';
+      document.getElementById('runBtn').disabled = true;
+
+      try {
+        const resp = await fetch('/align', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ seq1, seq2, match, mismatch, gap })
+        });
+
+        const data = await resp.json();
+
+        if (!resp.ok) {
+          errEl.textContent = '⚠ ' + (data.error || 'Unknown error');
+          errEl.style.display = 'block';
+          return;
+        }
+
+        renderResults(data);
+        document.getElementById('results').style.display = 'block';
+
+      } catch (e) {
+        errEl.textContent = '⚠ Network error: ' + e.message;
+        errEl.style.display = 'block';
+      } finally {
+        document.getElementById('loader').style.display = 'none';
+        document.getElementById('runBtn').disabled = false;
+      }
+    }
+
+    function renderResults(data) {
+      // Stats
+      document.getElementById('statScore').textContent = data.score;
+      document.getElementById('statIdentity').textContent = data.stats.identity + '%';
+      document.getElementById('statMatches').textContent = data.stats.matches;
+      document.getElementById('statMismatches').textContent = data.stats.mismatches;
+      document.getElementById('statGaps').textContent = data.stats.gaps;
+      document.getElementById('statLen').textContent = data.stats.length;
+
+      // Alignment
+      const display = document.getElementById('alnDisplay');
+      const a1 = data.aligned1;
+      const a2 = data.aligned2;
+      const ml = data.match_line;
+
+      const colorSeq = (seq, refSeq, isFirst) => {
+        return seq.split('').map((ch, i) => {
+          if (ch === '-') return `<span class="g">${ch}</span>`;
+          if (ml[i] === '|') return `<span class="m">${ch}</span>`;
+          return `<span class="x">${ch}</span>`;
+        }).join('');
+      };
+
+      const colorMid = (ml) => ml.split('').map(ch => {
+        if (ch === '|') return `<span class="pipe">|</span>`;
+        if (ch === '.') return `<span class="dot">:</span>`;
+        return `<span class="sp"> </span>`;
+      }).join('');
+
+      display.innerHTML = `
+        <div class="aln-row"><span class="aln-label">Seq A</span><span class="aln-seq">${colorSeq(a1)}</span></div>
+        <div class="aln-row"><span class="aln-label"></span><span class="aln-seq">${colorMid(ml)}</span></div>
+        <div class="aln-row"><span class="aln-label">Seq B</span><span class="aln-seq">${colorSeq(a2)}</span></div>
+      `;
+
+      // Matrix
+      renderMatrix(data);
+    }
+
+    function renderMatrix(data) {
+      const matrix = data.matrix;
+      const seq1 = data.seq1;
+      const seq2 = data.seq2;
+      const path = new Set(data.path.map(p => p[0] + ',' + p[1]));
+
+      const table = document.getElementById('matrixTable');
+      table.innerHTML = '';
+
+      // Header row
+      const thead = table.createTHead();
+      const hr = thead.insertRow();
+      hr.insertCell().innerHTML = '';
+      hr.insertCell().innerHTML = '<b>–</b>';
+      for (let j = 0; j < seq2.length; j++) {
+        hr.insertCell().innerHTML = `<b>${seq2[j]}</b>`;
+      }
+
+      const tbody = table.createTBody();
+      for (let i = 0; i <= seq1.length; i++) {
+        const tr = tbody.insertRow();
+        const labelCell = tr.insertCell();
+        labelCell.innerHTML = i === 0 ? '<b>–</b>' : `<b>${seq1[i-1]}</b>`;
+
+        for (let j = 0; j <= seq2.length; j++) {
+          const td = tr.insertCell();
+          td.textContent = matrix[i][j];
+          if (path.has(i + ',' + j)) td.classList.add('on-path');
+        }
+      }
+    }
+
+    // Allow Enter key
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Enter') runAlignment();
+    });
+  </script>
+</body>
+</html>
